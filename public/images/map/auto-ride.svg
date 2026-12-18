@@ -1,0 +1,18 @@
+<svg width="120" height="90" viewBox="0 0 120 90" xmlns="http://www.w3.org/2000/svg">
+<ellipse cx="62" cy="85" rx="50" ry="4" fill="#000" fill-opacity=".18"/>
+<path d="M14 42 C14 20 26 10 48 10 L84 10 C97 10 104 18 106 30 L108 42 Z" fill="#23262e"/>
+<path d="M24 19 L80 19 L80 42 L22 42 C22 30 22 24 24 19 Z" fill="#4a5060"/>
+<path d="M30 31 L54 31 L54 42 L30 42 Z" fill="#c0392b"/>
+<path d="M30 24 L36 24 L36 42 L30 42 Z" fill="#a93226"/>
+<rect x="80" y="15" width="3" height="27" fill="#23262e"/>
+<path d="M88 15 L99 15 C103 19 105 27 105 38 L88 38 Z" fill="#bfe6f5"/>
+<path d="M9 42 L109 42 C114 48 116 57 116 66 L116 75 L8 75 L8 47 C8 44 8.5 43 9 42 Z" fill="#2fa84f"/>
+<rect x="8" y="42" width="106" height="6" fill="#ffd23f"/>
+<rect x="20" y="51" width="74" height="15" rx="3" fill="#24853d"/>
+<text x="57" y="62" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="9" letter-spacing=".3" fill="#ffffff" text-anchor="middle">NAMMA YATRI</text>
+<circle cx="113" cy="55" r="3.5" fill="#fff3c2" stroke="#23262e" stroke-width="1"/>
+<path d="M82 75 C82 66 88 61 96 61 C104 61 110 66 110 75 Z" fill="#23262e"/>
+<path d="M14 75 C14 66 20 61 28 61 C36 61 42 66 42 75 Z" fill="#23262e"/>
+<circle cx="28" cy="75" r="10" fill="#1b1b1b"/><circle cx="28" cy="75" r="4" fill="#b9bcc2"/>
+<circle cx="96" cy="75" r="10" fill="#1b1b1b"/><circle cx="96" cy="75" r="4" fill="#b9bcc2"/>
+</svg>
