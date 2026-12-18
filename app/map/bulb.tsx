@@ -10,7 +10,7 @@ import { cordRattle, cordReady, pullSwitch } from "../_components/sfx";
 const CORD = 96; // resting cord length, px
 const PULL_TO_SWITCH = 30; // how far you pull before it clicks
 
-export default function PullBulb({ night, onToggle }: { night: boolean; onToggle: () => void }) {
+export default function PullBulb({ night, onToggle, left = "54%" }: { night: boolean; onToggle: () => void; left?: string }) {
   const [pull, setPull] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [swing, setSwing] = useState(0); // bumps to restart the swing after a pull
@@ -37,7 +37,7 @@ export default function PullBulb({ night, onToggle }: { night: boolean; onToggle
   const on = !night;
 
   return (
-    <div className="pointer-events-none fixed top-0 z-20" style={{ left: "54%" }}>
+    <div className="pointer-events-none fixed top-0 z-20" style={{ left }}>
       <style>{`
         @keyframes bulbSwing { 0% { rotate: 7deg } 20% { rotate: -5deg } 40% { rotate: 3deg } 60% { rotate: -1.6deg } 80% { rotate: .6deg } 100% { rotate: 0deg } }
         @keyframes bulbIdle { 0%, 100% { rotate: -1.2deg } 50% { rotate: 1.2deg } }

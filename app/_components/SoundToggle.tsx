@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useTall } from "./useTall";
 import { SOUND_EVENT, setSoundOn, soundLive, soundOn } from "./sfx";
 
 // A small paper button in the corner of every page: turns all the site's sounds on or off.
@@ -10,8 +11,10 @@ import { SOUND_EVENT, setSoundOn, soundLive, soundOn } from "./sfx";
 export default function SoundToggle() {
   const [state, setState] = useState<"on" | "off" | "waiting">("waiting");
   const wasRunning = useRef(false);
-  // Bottom-right, except on the map, where the key card fills that corner: there it goes top-right.
-  const corner = usePathname() === "/map" ? "top-5 right-5" : "bottom-5 right-5";
+  // Bottom-right, except on the wide map, where the key card fills that corner: there it goes
+  // top-right. (On tall screens the map's key sits lower down, so bottom-right is free.)
+  const tall = useTall();
+  const corner = usePathname() === "/map" && !tall ? "top-5 right-5" : "bottom-5 right-5";
 
   useEffect(() => {
     const read = () => setState(!soundOn() ? "off" : soundLive() ? "on" : "waiting");

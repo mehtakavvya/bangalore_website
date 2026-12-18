@@ -4,12 +4,14 @@
 // Hover a place to lift it and see a little pixel note of what it had in store;
 // tap a number to open its postcards.
 
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, createContext, useContext } from "react";
 import { cardBack, cardFlick, mapUnlock, placeTap, startXmasMusic } from "../_components/sfx";
 import { ABOUT, AIRPORT_NUM, ISLET, ITEMS, KEY, KEY_BOX, STAGE, WORLD, artSrc, type Spot, type Art } from "./islandLayout";
 import { STOPS, outfitSrc, placeById, type Outfit } from "./trip";
 import { PlaceLife } from "./people";
 import PullBulb from "./bulb";
+import { useNarrow, useTall } from "../_components/useTall";
 import { PHOTO_CARDS, type PhotoCard } from "./postcards";
 import AutoRide from "./AutoRide";
 import { Birds, Clouds, Lamps, Stars, Walkers } from "./ambient";
@@ -48,7 +50,10 @@ const GROUND = { w: 2288, h: 1773 }; // the ground image, island plus 40 px padd
 const keyByNum = new Map(KEY.map((k) => [k.num, k]));
 
 export default function IslandMap() {
-  const [fit, setFit] = useState<{ s: number; x: number; y: number } | null>(null);
+  const [fit, setFit] = useState<{ s: number; x: number; y: number; h: number } | null>(null);
+  // Phones and upright tablets: the title on top, the island across the full width, and the
+  // key below it as a grid of big buttons (the page scrolls if it needs to).
+  const tall = useTall();
   const scale = fit?.s ?? 0.5;
   const [hovered, setHovered] = useState<number | null>(null);
   const [open, setOpenState] = useState<number | null>(null);
@@ -77,24 +82,38 @@ export default function IslandMap() {
       const st = stage.getBoundingClientRect();
       const k = st.width / STAGE.w;
       const g = ground.getBoundingClientRect();
+      const gl = (g.left - st.left) / k;
+      const gt = (g.top - st.top) / k;
+      const gr = (g.right - st.left) / k;
+      const gb = (g.bottom - st.top) / k;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      if (tall) {
+        // Just the island (and the airport islet), as wide as the screen.
+        const box = { l: gl, t: Math.min(gt, ISLET.y), r: Math.max(gr, ISLET.x + ISLET.w), b: gb };
+        const pad = 8;
+        const bw = box.r - box.l + pad * 2;
+        const bh = box.b - box.t + pad * 2;
+        const s = vw / bw;
+        setFit({ s, x: -(box.l - pad) * s, y: -(box.t - pad) * s, h: bh * s });
+        return;
+      }
       const box = {
-        l: Math.min(0, (g.left - st.left) / k),
-        t: Math.min(0, (g.top - st.top) / k),
-        r: Math.max(KEY_BOX.x + KEY_BOX.w, (g.right - st.left) / k),
-        b: Math.max(STAGE.h, (g.bottom - st.top) / k),
+        l: Math.min(0, gl),
+        t: Math.min(0, gt),
+        r: Math.max(KEY_BOX.x + KEY_BOX.w, gr),
+        b: Math.max(STAGE.h, gb),
       };
       const pad = 16;
       const bw = box.r - box.l + pad * 2;
       const bh = box.b - box.t + pad * 2;
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
       const s = Math.min(vw / bw, vh / bh);
-      setFit({ s, x: (vw - bw * s) / 2 - (box.l - pad) * s, y: (vh - bh * s) / 2 - (box.t - pad) * s });
+      setFit({ s, x: (vw - bw * s) / 2 - (box.l - pad) * s, y: (vh - bh * s) / 2 - (box.t - pad) * s, h: vh });
     };
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, []);
+  }, [tall]);
 
   // Put the note beside the hovered place: to its right, or to its left near the key.
   useLayoutEffect(() => {
@@ -113,9 +132,20 @@ export default function IslandMap() {
   }, [hovered, scale, spotEls]);
 
   return (
-    <main className="fixed inset-0 overflow-hidden" style={{ background: night ? NIGHT_SKY : CREAM, color: INK, transition: "background 1.4s" }}>
-      <Stars night={night} />
+    <main
+      className={`fixed inset-0 ${tall ? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"}`}
+      style={{ background: night ? NIGHT_SKY : CREAM, color: INK, transition: "background 1.4s" }}
+    >
+      <div className="pointer-events-none fixed inset-0">
+        <Stars night={night} />
+      </div>
       <XmasStyles />
+      {tall && (
+        <header className="relative px-5 pb-2 pt-7" style={{ minHeight: 190, paddingRight: "34%" }}>
+          <TitleText night={night} size={Math.min(52, 34 + (fit ? fit.s * 40 : 0))} />
+        </header>
+      )}
+      <div className={tall ? "relative overflow-hidden" : "contents"} style={tall ? { height: fit?.h ?? 300 } : undefined}>
       <div
         ref={stageRef}
         className="absolute left-0 top-0"
@@ -139,15 +169,23 @@ export default function IslandMap() {
         <Clouds night={night} />
         <Birds night={night} />
         <SantaSleigh night={night} />
-        <Title night={night} />
-        <KeyCard night={night} hovered={hovered} onHover={setHovered} onOpen={setOpen} />
-        {tip && <InfoBox key={tip.num} num={tip.num} x={tip.x} y={tip.y} />}
+        {!tall && <Title night={night} />}
+        {!tall && <KeyCard night={night} hovered={hovered} onHover={setHovered} onOpen={setOpen} />}
+        {tip && !tall && <InfoBox key={tip.num} num={tip.num} x={tip.x} y={tip.y} />}
       </div>
+      </div>
+      {tall && (
+        <div className="relative px-4 pb-24 pt-4">
+          <KeyCard night={night} hovered={hovered} onHover={setHovered} onOpen={setOpen} flow />
+        </div>
+      )}
 
-      {/* Day and night switch: a hanging bulb you pull. */}
-      <PullBulb night={night} onToggle={() => setNight((n) => !n)} />
+      {/* Day and night switch: a hanging bulb you pull. On tall screens it hangs at the right,
+          clear of the title. */}
+      <PullBulb night={night} onToggle={() => setNight((n) => !n)} left={tall ? "80%" : "54%"} />
 
-      {open !== null && <Postcards key={open} num={open} onClose={() => setOpenState(null)} onGo={setOpen} />}
+      {/* Opened over everything, the corner sound button included. */}
+      {open !== null && createPortal(<Postcards key={open} num={open} onClose={() => setOpenState(null)} onGo={setOpen} />, document.body)}
     </main>
   );
 }
@@ -378,30 +416,38 @@ function InfoBox({ num, x, y }: { num: number; x: number; y: number }) {
 
 // ── Title and key (not part of the painting: always in colour) ─────────────
 function Title({ night }: { night: boolean }) {
-  const ink = night ? "#fff3d6" : INK;
   return (
     <div className="pointer-events-none absolute" style={{ left: 44, top: 34 }}>
-      <h1 style={{ fontFamily: "var(--font-cal)", fontSize: 64, lineHeight: 0.95, letterSpacing: "-0.01em", color: ink, transition: "color 1.4s" }}>
-        Namma Bengaluru
-        <br />
-        at a glance
-      </h1>
-      <p style={{ marginTop: 10, fontFamily: "var(--font-gaegu)", fontWeight: 700, fontSize: 20, letterSpacing: "0.04em", color: ink, transition: "color 1.4s" }}>
-        MY 10 DAYS · 4–13 DEC · TAP A NUMBER TO OPEN ITS POSTCARD
-      </p>
+      <TitleText night={night} size={64} />
     </div>
   );
 }
 
-function KeyCard({ hovered, onHover, onOpen, night }: { night: boolean; hovered: number | null; onHover: (n: number | null) => void; onOpen: (n: number) => void }) {
+function TitleText({ night, size }: { night: boolean; size: number }) {
+  const ink = night ? "#fff3d6" : INK;
+  return (
+    <>
+      <h1 style={{ fontFamily: "var(--font-cal)", fontSize: size, lineHeight: 0.95, letterSpacing: "-0.01em", color: ink, transition: "color 1.4s" }}>
+        Namma Bengaluru
+        <br />
+        at a glance
+      </h1>
+      <p style={{ marginTop: size * 0.16, fontFamily: "var(--font-gaegu)", fontWeight: 700, fontSize: Math.max(15, size * 0.31), letterSpacing: "0.04em", color: ink, transition: "color 1.4s" }}>
+        MY 10 DAYS · 4–13 DEC · TAP A NUMBER TO OPEN ITS POSTCARD
+      </p>
+    </>
+  );
+}
+
+function KeyCard({ hovered, onHover, onOpen, night, flow }: { night: boolean; hovered: number | null; onHover: (n: number | null) => void; onOpen: (n: number) => void; flow?: boolean }) {
   return (
     <nav
       aria-label="Key"
-      className="absolute rounded-lg"
-      style={{ left: KEY_BOX.x, top: KEY_BOX.y, width: KEY_BOX.w, padding: "16px 14px 16px 22px", background: night ? "#1d2740" : "#fff", border: night ? "1.5px solid #34405e" : "1.5px solid transparent", boxShadow: night ? "0 6px 24px rgba(0,0,0,.35)" : "0 6px 24px rgba(0,0,0,.06)", transition: "background 1.2s, border-color 1.2s" }}
+      className={flow ? "relative rounded-lg" : "absolute rounded-lg"}
+      style={{ ...(flow ? {} : { left: KEY_BOX.x, top: KEY_BOX.y, width: KEY_BOX.w }), padding: "16px 14px 16px 22px", background: night ? "#1d2740" : "#fff", border: night ? "1.5px solid #34405e" : "1.5px solid transparent", boxShadow: night ? "0 6px 24px rgba(0,0,0,.35)" : "0 6px 24px rgba(0,0,0,.06)", transition: "background 1.2s, border-color 1.2s" }}
     >
       <h2 style={{ fontFamily: "var(--font-cal)", fontSize: 26, color: night ? "#f3ecd8" : INK, transition: "color 1.2s" }}>KEY</h2>
-      <ul className="mt-1 flex flex-col gap-[5px]">
+      <ul className={flow ? "mt-2 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3" : "mt-1 flex flex-col gap-[5px]"}>
         {KEY.map((k) => (
           <li key={k.num}>
             <button
@@ -420,7 +466,7 @@ function KeyCard({ hovered, onHover, onOpen, night }: { night: boolean; hovered:
               >
                 {k.num}
               </span>
-              <span style={{ fontFamily: "var(--font-gaegu)", fontWeight: 700, fontSize: 19, color: night ? "#f3ecd8" : INK, transition: "color 1.2s" }}>{k.name}</span>
+              <span style={{ fontFamily: "var(--font-gaegu)", fontWeight: 700, fontSize: 19, lineHeight: flow ? 1.05 : undefined, color: night ? "#f3ecd8" : INK, transition: "color 1.2s" }}>{k.name}</span>
             </button>
           </li>
         ))}
@@ -491,15 +537,16 @@ function Stamp({ art, date, tint }: { art: Art; date: string; tint: string }) {
   );
 }
 
-/** One postcard's face: photo on the left, write-up on the right, perforated all round. */
-function PostcardFace({ card, num, name, area, art }: { card: Card; num: number; name: string; area: string; art: Art }) {
+/** One postcard's face: photo on the left, write-up on the right, perforated all round.
+ *  On phones (compact) it stacks: the photo on top, the write-up underneath. */
+function PostcardFace({ card, num, name, area, art, compact = false }: { card: Card; num: number; name: string; area: string; art: Art; compact?: boolean }) {
   const [headline, ...rest] = card.lines;
   const ps = card.photo?.ps;
   const hand = { fontFamily: "var(--font-gaegu)", fontWeight: 700 } as const;
   return (
-    <div className="relative flex h-full select-none" style={{ background: `${GRAIN}, ${CARD_PAPER}`, WebkitMask: PERF, mask: PERF }}>
+    <div className={`relative flex h-full select-none ${compact ? "flex-col" : ""}`} style={{ background: `${GRAIN}, ${CARD_PAPER}`, WebkitMask: PERF, mask: PERF }}>
       {/* Left: the photo (or, with no photo yet, me in that day's outfit). */}
-      <div className="relative w-1/2 shrink-0 p-6 pr-7">
+      <div className={compact ? "relative h-[44%] shrink-0 px-5 pb-3 pt-5" : "relative w-1/2 shrink-0 p-6 pr-7"}>
         {card.photo ? (
           /* eslint-disable-next-line @next/next/no-img-element */
           <img src={card.photo.photo} alt={card.photo.alt} draggable={false} className="h-full w-full rounded-[6px] object-cover" />
@@ -513,38 +560,45 @@ function PostcardFace({ card, num, name, area, art }: { card: Card; num: number;
       </div>
 
       {/* The divider, like the back of a real postcard. */}
-      <span className="absolute" style={{ left: "50%", top: 44, bottom: 44, width: 2, background: POST_BLUE, opacity: 0.85 }} />
+      <span
+        className="absolute"
+        style={
+          compact
+            ? { top: "44%", left: 28, right: 28, height: 2, background: POST_BLUE, opacity: 0.85 }
+            : { left: "50%", top: 44, bottom: 44, width: 2, background: POST_BLUE, opacity: 0.85 }
+        }
+      />
 
       {/* Right: the write-up. */}
-      <div className="relative flex min-w-0 flex-1 flex-col py-6 pl-8 pr-6">
+      <div className={compact ? "relative flex min-h-0 min-w-0 flex-1 flex-col px-5 pb-5 pt-4" : "relative flex min-w-0 flex-1 flex-col py-6 pl-8 pr-6"}>
         <div className="flex items-start justify-between">
           <div className="min-w-0 pt-1">
             <p style={{ fontFamily: "var(--font-pixel)", fontSize: 11, color: POST_BLUE, letterSpacing: "0.08em" }}>
               {card.day ? `DAY ${card.day} · ` : ""}
               {card.date.toUpperCase()}
             </p>
-            <p style={{ fontFamily: "var(--font-cal)", fontSize: 30, lineHeight: 1, color: POST_BLUE, marginTop: 6 }}>
+            <p style={{ fontFamily: "var(--font-cal)", fontSize: compact ? 24 : 30, lineHeight: 1, color: POST_BLUE, marginTop: 6 }}>
               <span style={{ color: CORAL }}>{num}</span> {name}
             </p>
             <p style={{ fontFamily: "var(--font-pixel)", fontSize: 10, color: "#7a7468", marginTop: 4, letterSpacing: "0.06em" }}>{area.toUpperCase()}</p>
           </div>
-          <div className="shrink-0" style={{ rotate: "3deg", marginRight: 8 }}>
+          <div className="shrink-0" style={{ rotate: "3deg", marginRight: compact ? -14 : 8, marginTop: compact ? -6 : 0, scale: compact ? 0.68 : 1, transformOrigin: "100% 0" }}>
             <Stamp art={art} date={postmarkDate(card.date)} tint={num % 2 ? "#d8ecf7" : "#fde7c8"} />
           </div>
         </div>
 
         {/* the note, written by hand */}
-        <div className="mt-5 flex-1">
-          <p style={{ ...hand, fontSize: 32, lineHeight: 1.05, color: POST_ORANGE, rotate: "-2deg", transformOrigin: "0 50%" }}>{headline}</p>
-          <div className="mt-3 pr-[124px]">
+        <div className={compact ? "-mt-6 flex-1" : "mt-5 flex-1"}>
+          <p style={{ ...hand, fontSize: compact ? 25 : 32, lineHeight: 1.05, color: POST_ORANGE, rotate: "-2deg", transformOrigin: "0 50%" }}>{headline}</p>
+          <div className={compact ? "mt-2 pr-[86px]" : "mt-3 pr-[124px]"}>
             {/* the lines, then blank ruled lines so every card looks like writing paper */}
             {[...rest, ...Array(Math.max(0, 3 - rest.length - (ps ? 1 : 0))).fill("\u00a0")].map((line, k) => (
-              <p key={k} style={{ ...hand, fontSize: 19, lineHeight: "32px", color: POST_INK, borderBottom: `1.5px solid ${POST_BLUE}55` }}>
+              <p key={k} style={{ ...hand, fontSize: compact ? 17 : 19, lineHeight: compact ? "27px" : "32px", color: POST_INK, borderBottom: `1.5px solid ${POST_BLUE}55` }}>
                 {line}
               </p>
             ))}
             {ps && (
-              <p className="flex items-baseline gap-2" style={{ ...hand, fontSize: 19, lineHeight: "32px", borderBottom: `1.5px solid ${POST_BLUE}55` }}>
+              <p className="flex items-baseline gap-2" style={{ ...hand, fontSize: compact ? 17 : 19, lineHeight: compact ? "27px" : "32px", borderBottom: `1.5px solid ${POST_BLUE}55` }}>
                 <span style={{ fontFamily: "var(--font-pixel)", fontSize: 10, color: POST_BLUE }}>P.S.</span>
                 <span style={{ color: POST_INK }}>{ps}</span>
               </p>
@@ -628,7 +682,11 @@ function Postcards({ num, onClose, onGo }: { num: number; onClose: () => void; o
     return () => window.removeEventListener("keydown", onKey);
   }, [flick, back, onClose]);
 
-  const pill: CSSProperties = { fontFamily: "var(--font-gaegu)", fontWeight: 700, fontSize: 18, background: PAPER, color: INK };
+  // Phones: a tall, stacked card, a smaller me, and smaller pills.
+  const compact = useNarrow();
+  const cardH = compact ? Math.max(460, Math.min(600, window.innerHeight - 250)) : CARD_H;
+  const meH = compact ? 128 : ME_H;
+  const pill: CSSProperties = { fontFamily: "var(--font-gaegu)", fontWeight: 700, fontSize: compact ? 16 : 18, background: PAPER, color: INK };
 
   // Each card's place in the pile: 0 on top, then 1, 2… underneath.
   const depthOf = (i: number) => (i - top + n) % n;
@@ -659,7 +717,7 @@ function Postcards({ num, onClose, onGo }: { num: number; onClose: () => void; o
         @keyframes nudge { 0%, 70%, 100% { translate: 0 0 } 80% { translate: -10px 0 } 90% { translate: 6px 0 } }
       `}</style>
       <div className="relative w-full" style={{ maxWidth: 860 }} onClick={(e) => e.stopPropagation()}>
-        <div className="relative" style={{ height: CARD_H, animation: "pileIn .5s cubic-bezier(.22,1,.36,1) both" }}>
+        <div className="relative" style={{ height: cardH, animation: "pileIn .5s cubic-bezier(.22,1,.36,1) both" }}>
           {order.map((i) => {
             const d = depthOf(i);
             if (d > BEHIND && !(off && off.i === i)) return null;
@@ -717,13 +775,13 @@ function Postcards({ num, onClose, onGo }: { num: number; onClose: () => void; o
                     : undefined
                 }
               >
-                <PostcardFace card={cards[i]} num={num} name={key.name} area={place.area} art={art} />
+                <PostcardFace card={cards[i]} num={num} name={key.name} area={place.area} art={art} compact={compact} />
               </div>
             );
           })}
 
           {cards[meCard]?.photo && (
-            <div className="pointer-events-none absolute" style={{ right: 18, bottom: -16, height: ME_H, width: (ME_H * 2) / 3, zIndex: 55 }}>
+            <div className="pointer-events-none absolute" style={{ right: compact ? 6 : 18, bottom: compact ? -10 : -16, height: meH, width: (meH * 2) / 3, zIndex: 55 }}>
               {/* a hop and a twirl each time the card changes */}
               <div key={hop} className="absolute inset-0" style={{ transformOrigin: "50% 100%", animation: hop ? `meHop ${ME_HOP}ms cubic-bezier(.3,.7,.4,1) both` : undefined }}>
                 {/* and a gentle sway the rest of the time */}
@@ -741,8 +799,8 @@ function Postcards({ num, onClose, onGo }: { num: number; onClose: () => void; o
               {hop > 0 &&
                 [
                   [-8, 30, 0],
-                  [ME_H * 0.62, 12, 80],
-                  [ME_H * 0.18, -10, 160],
+                  [meH * 0.62, 12, 80],
+                  [meH * 0.18, -10, 160],
                 ].map(([x, y, d], k) => (
                   <span
                     key={`${hop}-${k}`}
@@ -767,7 +825,7 @@ function Postcards({ num, onClose, onGo }: { num: number; onClose: () => void; o
         </div>
 
         {/* where you are in the pile, and a hint */}
-        <div className="mt-6 flex flex-col items-center gap-1.5">
+        <div className={`${compact ? "mt-4" : "mt-6"} flex flex-col items-center gap-1.5`}>
           {n > 1 && (
             <>
               <span className="flex gap-1.5">
@@ -781,7 +839,7 @@ function Postcards({ num, onClose, onGo }: { num: number; onClose: () => void; o
         </div>
 
         {/* Hop to the place before or after. */}
-        <div className="mt-3 flex justify-between">
+        <div className="mt-3 flex justify-between gap-2">
           <button type="button" className="rounded-full px-4 py-1.5" style={pill} onClick={() => onGo(prev.num)}>
             ‹ {prev.num} {prev.name}
           </button>

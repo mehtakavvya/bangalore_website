@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { pick, serve as serveSound, startWelcome } from "./mealSound";
+import { useTall } from "../_components/useTall";
 
 const STAGE_W = 1728;
 const STAGE_H = 1117;
@@ -46,6 +47,43 @@ const ENTER_FROM = [
 const LEAF = { x: 518, y: 314, size: 691 };
 const LEAF_HIT = { cx: 862, cy: 660, rx: 280, ry: 185 };
 
+// Two arrangements of the same scene: the Figma frame for wide screens, and a tall one for
+// phones and tablets held upright (title on top, the leaf in the middle, dishes down both sides,
+// me at the bottom). The leaf's dish spots move with the leaf.
+type Layout = {
+  w: number;
+  h: number;
+  title: { top: number; size: number };
+  me: { x: number; y: number };
+  leaf: { x: number; y: number };
+  cta: { x: number; y: number };
+  homes: Box[]; // in DISHES order
+};
+const WIDE: Layout = {
+  w: STAGE_W,
+  h: STAGE_H,
+  title: { top: 323, size: 119.818 },
+  me: { x: 181, y: 487 },
+  leaf: { x: LEAF.x, y: LEAF.y },
+  cta: { x: 864 - 290, y: 850 },
+  homes: DISHES.map((d) => d.home),
+};
+const TALL: Layout = {
+  w: 1000,
+  h: 1720,
+  title: { top: 150, size: 94 },
+  me: { x: 40, y: 1080 },
+  leaf: { x: 154, y: 360 },
+  cta: { x: 210, y: 900 },
+  homes: [
+    { x: 28, y: 700, w: 160, h: 160 }, // sambar
+    { x: 836, y: 420, w: 136, h: 136 }, // idli
+    { x: 44, y: 410, w: 120, h: 148 }, // dosa
+    { x: 806, y: 660, w: 176, h: 176 }, // vada
+    { x: 620, y: 1240, w: 210, h: 210 }, // chutney
+  ],
+};
+
 export default function MealGate() {
   const router = useRouter();
   const stageRef = useRef<HTMLDivElement>(null);
@@ -56,23 +94,35 @@ export default function MealGate() {
   const [done, setDone] = useState(false);
   const [hint, setHint] = useState(0);
   const drag = useRef<{ id: string; sx: number; sy: number; el: HTMLElement; moved: boolean } | null>(null);
+  const tall = useTall();
+  const L = tall ? TALL : WIDE;
+  // How far the leaf (and every spot on it) has moved from the Figma frame.
+  const sx = L.leaf.x - LEAF.x;
+  const sy = L.leaf.y - LEAF.y;
+  const hitCx = LEAF_HIT.cx + sx;
+  const hitCy = LEAF_HIT.cy + sy;
+  const homeOf = (id: string) => L.homes[DISHES.findIndex((d) => d.id === id)];
+  const spotOf = (id: string) => {
+    const p = DISHES.find((d) => d.id === id)!.spot;
+    return { ...p, x: p.x + sx, y: p.y + sy };
+  };
 
   // Fit the whole Figma frame on screen, centred. The dotted sky behind fills the rest.
   useEffect(() => {
     const fit = () => {
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      const s = Math.min(vw / STAGE_W, vh / STAGE_H);
+      const s = Math.min(vw / L.w, vh / L.h);
       scaleRef.current = s;
       if (stageRef.current) {
-        stageRef.current.style.transform = `translate(${(vw - STAGE_W * s) / 2}px, ${(vh - STAGE_H * s) / 2}px) scale(${s})`;
+        stageRef.current.style.transform = `translate(${(vw - L.w * s) / 2}px, ${(vh - L.h * s) / 2}px) scale(${s})`;
       }
     };
     fit();
     window.addEventListener("resize", fit);
     router.prefetch(MAP_HREF);
     return () => window.removeEventListener("resize", fit);
-  }, [router]);
+  }, [router, L]);
 
   // A short, sweet bell welcome as the screen opens.
   useEffect(() => startWelcome(), []);
@@ -95,7 +145,7 @@ export default function MealGate() {
     const s = scaleRef.current;
     const x = (clientX - r.left) / s;
     const y = (clientY - r.top) / s;
-    return ((x - LEAF_HIT.cx) / LEAF_HIT.rx) ** 2 + ((y - LEAF_HIT.cy) / LEAF_HIT.ry) ** 2 <= 1;
+    return ((x - hitCx) / LEAF_HIT.rx) ** 2 + ((y - hitCy) / LEAF_HIT.ry) ** 2 <= 1;
   };
 
   // fx/fy: where the dish was let go, relative to its spot, so it glides in from there.
@@ -130,11 +180,12 @@ export default function MealGate() {
     if (hit || !d.moved) {
       // Start the glide to the leaf from where it was let go.
       const s = scaleRef.current;
-      const dish = DISHES.find((x) => x.id === d.id)!;
-      const fromX = dish.home.x + (e.clientX - d.sx) / s;
-      const fromY = dish.home.y + (e.clientY - d.sy) / s;
+      const home = homeOf(d.id);
+      const spot = spotOf(d.id);
+      const fromX = home.x + (e.clientX - d.sx) / s;
+      const fromY = home.y + (e.clientY - d.sy) / s;
       d.el.style.translate = "";
-      serve(d.id, fromX - dish.spot.x, fromY - dish.spot.y);
+      serve(d.id, fromX - spot.x, fromY - spot.y);
       serveSound(); // the same warm "yes!" chime for every dish
     } else {
       d.el.style.translate = "";
@@ -233,10 +284,10 @@ export default function MealGate() {
         style={{ backgroundImage: "url(/images/meal/bg-dots.webp)" }}
       />
 
-      <div ref={stageRef} className="absolute left-0 top-0 origin-top-left" style={{ width: STAGE_W, height: STAGE_H }}>
+      <div ref={stageRef} className="absolute left-0 top-0 origin-top-left" style={{ width: L.w, height: L.h }}>
         <h1
           className="meal-title absolute w-full text-center leading-none"
-          style={{ top: 323, fontFamily: "var(--font-cal)", fontSize: 119.818, color: "#020087" }}
+          style={{ top: L.title.top, fontFamily: "var(--font-cal)", fontSize: L.title.size, color: "#020087" }}
         >
           Namma Bengaluru!
         </h1>
@@ -248,13 +299,13 @@ export default function MealGate() {
           alt="Caricature of me doing a namaste"
           draggable={false}
           className="meal-me absolute max-w-none"
-          style={{ left: 181, top: 487, width: 426, height: 639.77, imageRendering: "pixelated" }}
+          style={{ left: L.me.x, top: L.me.y, width: 426, height: 639.77, imageRendering: "pixelated" }}
         />
 
         {/* The banana leaf. */}
         <div
           className={`meal-leaf absolute ${done ? "full" : ""}`}
-          style={{ left: LEAF.x, top: LEAF.y, width: LEAF.size, height: LEAF.size }}
+          style={{ left: L.leaf.x, top: L.leaf.y, width: LEAF.size, height: LEAF.size }}
         >
           {/* A soft glow under the leaf while a dish is held over it. */}
           <div
@@ -277,7 +328,7 @@ export default function MealGate() {
         {/* The dishes. */}
         {DISHES.map((d, i) => {
           const isServed = !!served[d.id];
-          const box = isServed ? d.spot : d.home;
+          const box = isServed ? spotOf(d.id) : L.homes[i];
           return (
             <div
               key={d.id}
@@ -351,7 +402,7 @@ export default function MealGate() {
         {/* "make yourself a meal to start" (Figma node 66:5), under the leaf, as a little cream
             button with a row of plates that fill up as you serve. Clicking it makes the dishes
             wiggle "pick me!"; once the leaf is full it opens the map. */}
-        <div className="meal-cta-in absolute" style={{ left: 864 - 290, top: 850, width: 580 }}>
+        <div className="meal-cta-in absolute" style={{ left: L.cta.x, top: L.cta.y, width: 580 }}>
           <button
             type="button"
             aria-live="polite"
